@@ -32,8 +32,8 @@ indicado y se pega en la sección señalada.
 | 36 | Grafana: pool de conexiones, Outbox y colas durante la carga | 10.1 | `figura-36-grafana-recursos.png` | Claude |
 | 37 | Logs de los contenedores en Log Analytics | 10.2 | `figura-37-log-analytics.png` | **Tú** |
 | 38 | Costo acumulado en Azure Cost Management | 10.1 | `figura-38-costo-azure.png` | **Tú** |
-| 39 | Burndown chart del Sprint 5 | 10.3 | `figura-39-burndown-sprint5.png` | Claude |
-| 40 | Burndown chart del Sprint 6 | 10.3 | `figura-40-burndown-sprint6.png` | Claude |
+| 39 | Burndown chart del Sprint 7 | 10.3 | `figura-39-burndown-sprint7.png` | Claude |
+| 40 | Burndown chart del Sprint 8 (en curso) | 10.3 | `figura-40-burndown-sprint8.png` | Claude |
 
 ## Capturas que haces tú (antes de destruir el entorno)
 

@@ -198,11 +198,12 @@ def sprint_start_date(milestone: dict) -> date:
     match = re.search(r"start\s*:\s*(\d{4}-\d{2}-\d{2})", desc, re.IGNORECASE)
     return parse_date(match.group(1)) if match else parse_date(milestone.get("created_at"))
 
-def build_actual_line(issues: list, sp_map: dict, start: date, end: date) -> list:
+def build_actual_line(issues: list, sp_map: dict, start: date, end: date,
+                      as_of: date | None = None) -> list:
     total  = sum(issue_sp(i, sp_map) for i in issues)
     points = []
     d = start
-    while d <= min(end, date.today()):
+    while d <= min(end, as_of or date.today()):
         closed_sp = sum(
             issue_sp(i, sp_map) for i in issues
             if i["state"] == "closed"
@@ -246,7 +247,8 @@ def build_ideal_line(total: int, start: date, end: date) -> list:
         k += 1
     return points
 
-def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict) -> dict:
+def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict,
+                 as_of: date | None = None) -> dict:
     start = sprint_start_date(milestone)
     end   = parse_date(milestone.get("due_on")) or start + timedelta(days=14)
 
@@ -276,10 +278,11 @@ def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict) 
         "completed_points": completed,
         "remaining_points": total - completed,
         "velocity":         round(completed / sprint_days, 1),
-        "actual":           build_actual_line(issues, sp_map, start, end),
+        "actual":           build_actual_line(issues, sp_map, start, end, as_of),
         "ideal":            build_ideal_line(total, start, end),
         "planned":          build_planned_line(issues, sp_map, start, end),
         "issues":           issue_rows,
+        "as_of":            (as_of or date.today()).isoformat(),
     }
 
 # ── HTML ───────────────────────────────────────────────────────────────────────
@@ -454,7 +457,7 @@ const fmtShort = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', 
 const fmtLong  = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
 
 function sprintStatus(s) {
-  const now = new Date(), end = new Date(s.end_date + 'T23:59:59');
+  const now = s.as_of ? new Date(s.as_of + 'T12:00:00') : new Date(), end = new Date(s.end_date + 'T23:59:59');
   if (now > end) {
     return s.remaining_points === 0
       ? { c: 'done',   t: '✓ Completado' }
@@ -501,7 +504,7 @@ function renderChart(s) {
             g.addColorStop(1, 'rgba(7,195,232,0)');
             return g;
           },
-          tension: .3, spanGaps: false, order: 1,
+          tension: .3, cubicInterpolationMode: 'monotone', spanGaps: false, order: 1,
         },
         {
           label: 'Ideal',
@@ -599,7 +602,7 @@ function render(idx) {
   const pct = s.total_points > 0 ? Math.round((s.completed_points / s.total_points) * 100) : 0;
   document.getElementById('ppct').textContent      = pct + '%';
   document.getElementById('pfill').style.width     = pct + '%';
-  document.getElementById('fgen').textContent      = 'Generado ' + new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+  document.getElementById('fgen').textContent      = s.as_of ? 'Corte ' + fmtLong(s.as_of) : 'Generado ' + new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
 
   renderKPIs(s);
   renderChart(s);
