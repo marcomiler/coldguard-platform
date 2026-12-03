@@ -213,6 +213,29 @@ def build_actual_line(issues: list, sp_map: dict, start: date, end: date) -> lis
         d += timedelta(days=1)
     return points
 
+def planned_dates(issue: dict) -> tuple[date | None, date | None]:
+    """Fechas estimadas escritas en el cuerpo de la historia (secciones Inicio/Fin estimado)."""
+    body = issue.get("body") or ""
+    found = []
+    for key in ("inicio", "fin"):
+        m = re.search(rf"{key}\s+estimad[oa]\s*:\s*(\d{{4}}-\d{{2}}-\d{{2}})", body, re.IGNORECASE)
+        found.append(parse_date(m.group(1)) if m else None)
+    return found[0], found[1]
+
+def build_planned_line(issues: list, sp_map: dict, start: date, end: date) -> list:
+    """Puntos que quedarían pendientes si cada historia se terminara en su fecha estimada de fin."""
+    ends = [(issue_sp(i, sp_map), planned_dates(i)[1]) for i in issues]
+    if not any(e for _, e in ends):
+        return []
+    total  = sum(sp for sp, _ in ends)
+    points = []
+    d = start
+    while d <= end:
+        done = sum(sp for sp, e in ends if e is not None and e <= d)
+        points.append({"date": d.isoformat(), "remaining": total - done})
+        d += timedelta(days=1)
+    return points
+
 def build_ideal_line(total: int, start: date, end: date) -> list:
     span   = max((end - start).days, 1)
     points = []
@@ -237,7 +260,9 @@ def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict) 
             "title":        i["title"],
             "state":        i["state"],
             "story_points": issue_sp(i, sp_map),
-            "target_date":  target_map.get(i["number"]),
+            "target_date":  target_map.get(i["number"]) or (
+                planned_dates(i)[1].isoformat() if planned_dates(i)[1] else None),
+            "planned_start": planned_dates(i)[0].isoformat() if planned_dates(i)[0] else None,
             "closed_at":    i["closed_at"][:10] if i.get("closed_at") else None,
         } for i in issues],
         key=lambda x: (x["state"] != "closed", x["number"]),
@@ -253,6 +278,7 @@ def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict) 
         "velocity":         round(completed / sprint_days, 1),
         "actual":           build_actual_line(issues, sp_map, start, end),
         "ideal":            build_ideal_line(total, start, end),
+        "planned":          build_planned_line(issues, sp_map, start, end),
         "issues":           issue_rows,
     }
 
@@ -379,6 +405,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--fb);min-height:100vh
     <div class="legend" aria-hidden="true">
       <div class="leg-item"><div class="leg-line a"></div>Real</div>
       <div class="leg-item"><div class="leg-line b"></div>Ideal</div>
+      <div class="leg-item"><div class="leg-line b"></div>Planificado</div>
     </div>
   </div>
   <div class="prog-wrap">
@@ -452,6 +479,7 @@ function renderKPIs(s) {
 function renderChart(s) {
   const idealMap  = Object.fromEntries(s.ideal.map(d => [d.date, d.remaining]));
   const actualMap = Object.fromEntries(s.actual.map(d => [d.date, d.remaining]));
+  const plannedMap = Object.fromEntries((s.planned || []).map(d => [d.date, d.remaining]));
   const labels    = [...new Set([...s.ideal.map(d => d.date), ...s.actual.map(d => d.date)])].sort();
 
   if (chart) chart.destroy();
@@ -481,6 +509,13 @@ function renderChart(s) {
           borderColor: '#2B5070', borderWidth: 1.5,
           borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0,
           fill: false, tension: 0, spanGaps: false, order: 2,
+        },
+        {
+          label: 'Planificado',
+          data: labels.map(d => plannedMap[d] ?? null),
+          borderColor: '#F39C0A', borderWidth: 1.5, stepped: true,
+          borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 0,
+          fill: false, spanGaps: false, order: 3, hidden: !(s.planned && s.planned.length),
         },
       ],
     },
