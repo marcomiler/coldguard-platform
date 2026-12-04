@@ -110,3 +110,16 @@ Detalle: `docs/planning/sprint-2.md`.
 - **Evidencia esperada**: dashboards de observabilidad local, configuración planificada de
   exportación a Azure documentada, runbooks completos, evidencia de backup y recuperación.
 - **Relación con APF/proyecto final**: proyecto final (v1.0).
+
+## Sprint 8 — Cierre del proyecto y sustentación final
+
+- **Objetivo**: validar la operación completa en producción, consolidar las evidencias de operación
+  y continuidad y preparar la sustentación final.
+- **Capacidades/entregables esperados**: prueba de restauración desde respaldos medida contra el RTO
+  del DRP (`docs/operations/disaster-recovery-plan.md`), validación del recorrido completo en el
+  entorno de Azure, consolidación de los capítulos XI a XIV del informe
+  (`docs/academic/proyecto-final/`), levantamiento de observaciones de APF3, conclusiones y
+  bibliografía, guion y ensayo de la demostración.
+- **Evidencia esperada**: resultados de los simulacros de restauración y de desastre, recorrido en
+  producción, presentación y guion de la demo con su plan de contingencia (stack local).
+- **Relación con APF/proyecto final**: proyecto final (v1.0).

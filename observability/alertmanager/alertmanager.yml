@@ -1,0 +1,25 @@
+# Only `error` alerts page operations (e-mail to the local Mailpit); `warning` and `info` stay
+# visible in Prometheus and Grafana without notifying anyone.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertas@coldguard.local
+  smtp_require_tls: false
+
+route:
+  receiver: silent
+  group_by: [alertname, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="error"]
+      receiver: operations-email
+
+receivers:
+  - name: silent
+  - name: operations-email
+    email_configs:
+      - to: operaciones@coldguard.local
+        send_resolved: true
+        headers:
+          Subject: '[ColdGuard][{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'

@@ -272,6 +272,41 @@ services:
       timeout: 5s
       retries: 10
 
+  # Scheduled full backup of the database: one dump at start, then every BACKUP_INTERVAL_SECONDS;
+  # dumps older than BACKUP_RETENTION_DAYS are deleted. Restore: deploy/scripts/restore-test.sh.
+  db-backup:
+    image: postgres:16
+    container_name: coldguard-db-backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-coldguard}
+      PGUSER: ${POSTGRES_USER:-coldguard}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-coldguard}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-3600}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - ./backups/auto:/backups
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -u
+        while :; do
+          ts=$$(date -u +%Y%m%dT%H%M%SZ)
+          if pg_dump --format=custom --no-owner --file="/backups/coldguard-$$ts.dump.part"; then
+            mv "/backups/coldguard-$$ts.dump.part" "/backups/coldguard-$$ts.dump"
+            echo "$$(date -u +%FT%TZ) backup ok coldguard-$$ts.dump $$(stat -c %s /backups/coldguard-$$ts.dump) bytes"
+          else
+            rm -f "/backups/coldguard-$$ts.dump.part"
+            echo "$$(date -u +%FT%TZ) backup FAILED" >&2
+          fi
+          find /backups -name 'coldguard-*.dump' -mtime +$$BACKUP_RETENTION_DAYS -print -delete
+          sleep "$$BACKUP_INTERVAL_SECONDS"
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: coldguard-rabbitmq
@@ -308,8 +343,23 @@ services:
     profiles: ["observability"]
     volumes:
       - ../../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9090:9090"
+    depends_on:
+      - alertmanager
+
+  # Routes the `error` alerts to operations by e-mail (Mailpit); see observability/alertmanager.
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: coldguard-alertmanager
+    profiles: ["observability"]
+    volumes:
+      - ../../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    depends_on:
+      - mailpit
 
   grafana:
     image: grafana/grafana:11.3.0

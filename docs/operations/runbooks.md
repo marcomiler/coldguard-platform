@@ -153,7 +153,55 @@ Nunca ejecutar `docker compose down -v` a mano sobre datos que se quieran conser
 | Sin trazas en Tempo | ¿Se arrancó con `--with-observability`? Sin ese flag no se exportan |
 | `smoke-e2e.sh` falla en el correo | Mailpit caído o el servicio de notificaciones sin consumir; ver la cola `notification-service.notification-requested` |
 
-## 11. Guion de demo (3–5 minutos)
+## 11. Servicio caído (alerta `ServiceDown`, nivel Error)
+
+1. Abrir un ticket con la plantilla "Incidente operativo" y clasificarlo con la matriz impacto × urgencia.
+2. `docker ps -a --filter name=coldguard-` → ¿el contenedor está `exited`, `restarting` o `unhealthy`?
+3. `docker logs --tail 100 <contenedor>`: buscar la excepción o el apagado; en Grafana → Loki, filtrar
+   por el servicio y `level=ERROR`.
+4. Recuperar: `docker start <contenedor>` (detenido) o `docker restart <contenedor>` (bloqueado). Si no
+   vuelve sano, reconstruir solo ese servicio: `docker compose -f deploy/local/docker-compose.yml up -d --build <servicio>`.
+5. Verificar: contenedor `healthy`, colas del servicio vaciándose en RabbitMQ y la DLQ en 0; esperar el
+   correo `[RESOLVED]` de Alertmanager.
+6. Cerrar el ticket con la causa raíz y los tiempos (detección → reconocimiento → servicio sano).
+
+Una caída del proceso (no una detención manual) la reinicia Docker solo (`restart: unless-stopped`);
+`docker stop` y `docker kill` cuentan como manuales y no se reinician.
+
+En Azure: Container Apps reinicia la réplica cuando falla su sonda; para forzarlo,
+`az containerapp revision restart`. El diagnóstico se hace en Log Analytics
+(`ContainerAppConsoleLogs_CL | where ContainerAppName_s == "<app>"`).
+
+## 12. Respaldo automático y restauración
+
+- El contenedor `coldguard-db-backup` hace un `pg_dump` completo al arrancar y luego cada hora
+  (`BACKUP_INTERVAL_SECONDS`), en `deploy/local/backups/auto/`, y borra los de más de 7 días
+  (`BACKUP_RETENTION_DAYS`). Ver su registro: `docker logs coldguard-db-backup`.
+- **Simulacro** (no toca la base viva): `deploy/scripts/restore-test.sh` restaura el último respaldo en
+  la base `coldguard_restore_check`, compara cada tabla con la base viva, mide el tiempo y la borra.
+- **Restauración real** (pérdida o corrupción de datos):
+  ```bash
+  docker compose -f deploy/local/docker-compose.yml stop gateway asset-service telemetry-service incident-service notification-service sensor-simulator db-backup
+  docker exec coldguard-postgres psql -U coldguard -d postgres -c "drop database coldguard with (force)" -c "create database coldguard"
+  docker exec -i coldguard-postgres pg_restore -U coldguard -d coldguard --no-owner < deploy/local/backups/auto/<respaldo>.dump
+  deploy/scripts/up.sh --no-build --with-observability
+  ```
+- En Azure: restauración a un punto en el tiempo del servidor PostgreSQL (portal → servidor → *Restore*),
+  que crea un servidor nuevo; luego actualizar el secreto de conexión en Key Vault y reiniciar las
+  revisiones (ver el Plan de Recuperación ante Desastres).
+
+## 13. Costos y desmontaje de Azure
+
+- **Control de costos**: presupuesto mensual de la suscripción con avisos por correo, creado por la
+  capa `infra/foundation`. Revisión semanal en *Cost Management → Cost analysis* (costo acumulado del
+  mes) mientras el entorno esté arriba. Los recursos usan los SKU mínimos (PostgreSQL Burstable, una
+  réplica por aplicación, Log Analytics con cuota diaria).
+- **Desmontaje tras la sustentación**: `terraform destroy` del entorno `dev` y luego de `foundation`.
+  Requiere aprobación explícita del responsable; antes, exportar un respaldo de la base si se quiere
+  conservar y capturar las evidencias de costo. Después, verificar en el portal que el grupo de recursos
+  ya no existe y que no quedan costos corriendo.
+
+## 14. Guion de demo (3–5 minutos)
 
 Los tiempos son valores de demostración (marcadores académicos) derivados de los intervalos del
 simulador (5 s por lectura, persistencia de 3 lecturas) y de `check-interval` de conectividad
