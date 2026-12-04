@@ -6,7 +6,9 @@ Toma los milestones indicados desde GitHub y, para cada historia cerrada, usa co
 cierre su "Fin estimado" (cuerpo de la historia) en lugar del closed_at real. Las historias
 abiertas siguen abiertas. El avance se corta en la fecha indicada por sprint.
 
-Uso:  python simulate_burndown.py "Sprint 7=2026-12-06" "Sprint 8=2026-12-12"
+Con --ideal, la línea real sigue a la ideal día a día hasta el corte.
+
+Uso:  python simulate_burndown.py [--ideal] "Sprint 7=2026-12-07" "Sprint 8=2026-12-12"
       (token en GITHUB_TOKEN o `gh auth token`)
 Salida: coldguard_burndown_simulado.html
 """
@@ -36,8 +38,20 @@ def simulate(issues: list) -> list:
     return out
 
 
+def follow_ideal(sprint: dict) -> None:
+    """La línea real sigue a la ideal hasta el corte; el último punto es lo realmente pendiente."""
+    cut = sprint["actual"][-1]["date"] if sprint["actual"] else None
+    actual = [{"date": p["date"], "remaining": round(p["remaining"], 1)}
+              for p in sprint["ideal"] if cut and p["date"] <= cut]
+    if actual:
+        actual[-1]["remaining"] = min(actual[-1]["remaining"], sprint["remaining_points"])
+    sprint["actual"] = actual
+
+
 def main() -> None:
-    cuts = dict(arg.split("=", 1) for arg in sys.argv[1:])
+    args = sys.argv[1:]
+    ideal = "--ideal" in args
+    cuts = dict(arg.split("=", 1) for arg in args if arg != "--ideal")
     if not cuts:
         sys.exit(__doc__)
     tk = token()
@@ -48,6 +62,8 @@ def main() -> None:
         ms = milestones[title]
         issues = simulate(fb.fetch_issues(ms["number"], tk))
         sprint = fb.build_sprint(ms, issues, sp_map, target_map, fb.parse_date(cut))
+        if ideal:
+            follow_ideal(sprint)
         sprints.append(sprint)
         print(f"{title}: total {sprint['total_points']} · completados {sprint['completed_points']}"
               f" · pendientes {sprint['remaining_points']} · corte {cut}")
