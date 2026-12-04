@@ -341,7 +341,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--fb);min-height:100vh
 .chart-ttl{font-family:var(--fl);font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--t2)}
 .legend{display:flex;gap:1.25rem;align-items:center}
 .leg-item{display:flex;align-items:center;gap:6px;font-family:var(--fl);font-size:.68rem;font-weight:600;letter-spacing:.04em;color:var(--t2)}
-.leg-line{width:22px;height:2px;border-radius:1px}.leg-line.a{background:var(--cyan)}.leg-line.b{background:transparent;border-top:2px dashed var(--steel);height:0}
+.leg-line{width:22px;height:2px;border-radius:1px}.leg-line.a{background:var(--cyan)}.leg-line.b{background:transparent;border-top:2px dashed var(--steel);height:0}.leg-line.c{background:#3B82F6}
 
 /* Progress bar */
 .prog-wrap{margin-bottom:1rem}
@@ -408,7 +408,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--fb);min-height:100vh
     <div class="legend" aria-hidden="true">
       <div class="leg-item"><div class="leg-line a"></div>Real</div>
       <div class="leg-item"><div class="leg-line b"></div>Ideal</div>
-      <div class="leg-item"><div class="leg-line b"></div>Planificado</div>
+      <div class="leg-item"><div class="leg-line c"></div>Planificado</div>
     </div>
   </div>
   <div class="prog-wrap">
@@ -516,8 +516,8 @@ function renderChart(s) {
         {
           label: 'Planificado',
           data: labels.map(d => plannedMap[d] ?? null),
-          borderColor: '#F39C0A', borderWidth: 1.5, stepped: true,
-          borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 0,
+          borderColor: '#3B82F6', borderWidth: 2, stepped: true,
+          pointRadius: 0, pointHoverRadius: 0,
           fill: false, spanGaps: false, order: 3, hidden: !(s.planned && s.planned.length),
         },
       ],
