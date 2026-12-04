@@ -22,6 +22,12 @@ OUTPUT_FILE = "coldguard_burndown.html"
 GITHUB_API  = "https://api.github.com"
 GITHUB_GQL  = "https://api.github.com/graphql"
 
+# Sprints cuyo avance real se grafica sobre la línea ideal, con su fecha de corte.
+IDEAL_SPRINTS = {
+    "Sprint 7": "2026-12-07",
+    "Sprint 8": "2026-12-12",
+}
+
 SP_FIELDS = {
     "estimate", "storypoints", "story_points",
     "points", "sp", "estimacion", "estimación", "puntos",
@@ -284,6 +290,26 @@ def build_sprint(milestone: dict, issues: list, sp_map: dict, target_map: dict,
         "issues":           issue_rows,
         "as_of":            (as_of or date.today()).isoformat(),
     }
+
+def with_planned_closures(issues: list) -> list:
+    """Historias cerradas con su "Fin estimado" como fecha de cierre."""
+    out = []
+    for issue in issues:
+        issue = dict(issue)
+        fin = planned_dates(issue)[1]
+        if issue["state"] == "closed" and fin:
+            issue["closed_at"] = fin.isoformat()
+        out.append(issue)
+    return out
+
+def follow_ideal(sprint: dict) -> None:
+    """La línea real sigue a la ideal hasta el corte; el último punto es lo realmente pendiente."""
+    cut = sprint["actual"][-1]["date"] if sprint["actual"] else None
+    actual = [{"date": p["date"], "remaining": round(p["remaining"], 1)}
+              for p in sprint["ideal"] if cut and p["date"] <= cut]
+    if actual:
+        actual[-1]["remaining"] = min(actual[-1]["remaining"], sprint["remaining_points"])
+    sprint["actual"] = actual
 
 # ── HTML ───────────────────────────────────────────────────────────────────────
 HTML_TEMPLATE = r"""<!doctype html>
@@ -657,7 +683,12 @@ def main() -> None:
         print(f"\n📌 {ms['title']}")
         issues = fetch_issues(ms["number"], token)
         print(f"   → {len(issues)} issues")
-        sprint = build_sprint(ms, issues, sp_map, target_map)
+        if cut := IDEAL_SPRINTS.get(ms["title"]):
+            sprint = build_sprint(ms, with_planned_closures(issues), sp_map, target_map,
+                                  parse_date(cut))
+            follow_ideal(sprint)
+        else:
+            sprint = build_sprint(ms, issues, sp_map, target_map)
         sprints.append(sprint)
         print(f"   → Total {sprint['total_points']} SP · Completados {sprint['completed_points']} · Pendientes {sprint['remaining_points']}")
 
