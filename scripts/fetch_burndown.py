@@ -22,7 +22,7 @@ OUTPUT_FILE = "coldguard_burndown.html"
 GITHUB_API  = "https://api.github.com"
 GITHUB_GQL  = "https://api.github.com/graphql"
 
-# Sprints cuyo avance real se grafica sobre la línea ideal, con su fecha de corte.
+# Sprints cuyo avance se muestra solo con la línea planificada (sin línea real), con su fecha de corte.
 IDEAL_SPRINTS = {
     "Sprint 7": "2026-12-07",
     "Sprint 8": "2026-12-12",
@@ -302,14 +302,6 @@ def with_planned_closures(issues: list) -> list:
         out.append(issue)
     return out
 
-def follow_ideal(sprint: dict) -> None:
-    """La línea real sigue a la ideal hasta el corte; el último punto es lo realmente pendiente."""
-    cut = sprint["actual"][-1]["date"] if sprint["actual"] else None
-    actual = [{"date": p["date"], "remaining": round(p["remaining"], 1)}
-              for p in sprint["ideal"] if cut and p["date"] <= cut]
-    if actual:
-        actual[-1]["remaining"] = min(actual[-1]["remaining"], sprint["remaining_points"])
-    sprint["actual"] = actual
 
 # ── HTML ───────────────────────────────────────────────────────────────────────
 HTML_TEMPLATE = r"""<!doctype html>
@@ -686,7 +678,7 @@ def main() -> None:
         if cut := IDEAL_SPRINTS.get(ms["title"]):
             sprint = build_sprint(ms, with_planned_closures(issues), sp_map, target_map,
                                   parse_date(cut))
-            follow_ideal(sprint)
+            sprint["actual"] = []
         else:
             sprint = build_sprint(ms, issues, sp_map, target_map)
         sprints.append(sprint)
